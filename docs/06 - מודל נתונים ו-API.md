@@ -213,6 +213,10 @@ GET/POST/PATCH  /api/office/cases
 GET/POST/PATCH  /api/office/claim-types
 GET/POST/PATCH  /api/office/claim-types/:id/stages
 GET             /api/office/audit-log?case_id=&user_id=&from=&to=     [admin]
+GET             /api/office/deadlines                                 מועדים חוקיים (legal_deadlines)
+POST            /api/office/deadlines/:code      { days, source }     [admin] קביעה = אישור
+POST            /api/office/deadlines/:code/revoke                    [admin] חזרה לטיוטה
+GET             /api/office/deadlines/:code/due?start=YYYY-MM-DD      null אם לא אושר
 GET/POST/PATCH  /api/office/users                                     [admin]
 ```
 

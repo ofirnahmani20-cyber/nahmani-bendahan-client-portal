@@ -1,5 +1,6 @@
 /* ==========================================================
-   admin-benefits.js - נתוני המחשבונים וקטלוג הזכויות (23.10)
+   admin-benefits.js - נתוני המחשבונים, קטלוג הזכויות (23.10)
+   ומועדים חוקיים (12.26)
    ----------------------------------------------------------
    במסך ההגדרות. כל הצוות רואה; רק מנהל משנה (השרת אוכף).
 
@@ -189,13 +190,80 @@
     return li;
   }
 
+  /* ---------------- מועדים חוקיים ---------------- */
+
+  var AUTHORITY = { nii: 'ביטוח לאומי', mod: 'משרד הביטחון' };
+
+  function deadlineRow(d) {
+    var li = el('li', 'right-row');
+    li.appendChild(el('h4', null, d.label));
+    li.appendChild(el('p', 'item-note', AUTHORITY[d.authority] || d.authority));
+    if (d.status === 'approved') {
+      li.appendChild(el('p', null, d.days + ' ימים ' + d.countedFrom + '. מקור: ' + d.source));
+      li.appendChild(el('p', 'item-note', 'אושר' + (d.approvedBy ? ' על ידי ' + d.approvedBy : '') +
+        (d.approvedAt ? ' ב-' + new Date(d.approvedAt).toLocaleDateString('he-IL') : '')));
+    } else {
+      li.appendChild(el('p', 'item-note', 'טרם נקבע - המערכת לא תחשב את המועד הזה.'));
+    }
+    if (!isAdmin) return li;
+
+    var form = el('form', 'money-form');
+    form.noValidate = true;
+    var days = input('מספר ימים', 'number', { min: '1', max: '3650', required: '' });
+    var source = input('מקור בדין (סעיף / תקנה)', 'text', { maxlength: '300', required: '' });
+    if (d.days) days.ctl.value = d.days;
+    if (d.source) source.ctl.value = d.source;
+    var box = errorBox();
+    var save = el('button', 'btn btn-primary btn-sm', d.status === 'approved' ? 'עדכון' : 'קביעה ואישור');
+    save.type = 'submit';
+    form.appendChild(days.wrap);
+    form.appendChild(source.wrap);
+    form.appendChild(save);
+    form.appendChild(box);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      box.hidden = true;
+      var n = parseInt(days.ctl.value, 10);
+      if (!(n >= 1 && n <= 3650) || source.ctl.value.trim().length < 3) {
+        fail(box, { message: 'יש להזין מספר ימים ומקור בדין.' });
+        return;
+      }
+      if (!confirm('לקבוע ' + n + ' ימים ל"' + d.label + '"? המערכת תחשב לפיו מועדים במשימות, ושמך יירשם כמאשר.')) return;
+      Api.setLegalDeadline(d.code, n, source.ctl.value.trim()).then(load, function (x) { fail(box, x); });
+    });
+    li.appendChild(form);
+
+    if (d.status === 'approved') {
+      var off = el('button', 'btn btn-quiet btn-sm', 'ביטול האישור');
+      off.type = 'button';
+      off.addEventListener('click', function () {
+        if (!confirm('לבטל? המערכת תפסיק לחשב את המועד הזה עד שייקבע מחדש.')) return;
+        Api.revokeLegalDeadline(d.code).then(load, function (x) { alert(x.message); });
+      });
+      li.appendChild(off);
+    }
+    return li;
+  }
+
+  function renderDeadlines(res) {
+    var host = $('deadlinesBody');
+    if (!host) return;
+    host.textContent = '';
+    if ($('deadlinesNote')) $('deadlinesNote').textContent = res.note || '';
+    var ul = el('ul', 'plain-list');
+    res.deadlines.forEach(function (d) { ul.appendChild(deadlineRow(d)); });
+    host.appendChild(ul);
+  }
+
   /* ---------------- טעינה ---------------- */
 
   function load() {
     var calcHost = $('calcParamsBody');
     var rightsHost = $('rightsAdminBody');
     if (!calcHost || !rightsHost) return Promise.resolve();
-    return Promise.all([Api.calcParameters(), Api.officeRights()]).then(function (res) {
+    return Promise.all([Api.calcParameters(), Api.officeRights(),
+                        Api.legalDeadlines()]).then(function (res) {
+      renderDeadlines(res[2]);
       calcHost.textContent = '';
       res[0].calculators.forEach(function (c) { calcHost.appendChild(calcBlock(c)); });
 

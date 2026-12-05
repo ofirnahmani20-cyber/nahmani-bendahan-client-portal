@@ -74,7 +74,8 @@ def test_every_rule_points_to_a_real_kind_and_subtype():
 def test_every_kind_without_rules_is_a_deliberate_fallback():
     """סוג בלי כללים = "אחר" בקטגוריה - נבחר רק בידי אדם."""
     base = {code for code, row in doc_taxonomy.ALL.items() if row["parent"] is None}
-    assert base - set(classify_rules.RULES) == {"medical_other", "nii_other", "legal_other"}
+    assert base - set(classify_rules.RULES) == {"medical_other", "nii_other", "mod_other",
+                                              "legal_other"}
 
 
 def test_template_mapping_uses_only_real_kinds():

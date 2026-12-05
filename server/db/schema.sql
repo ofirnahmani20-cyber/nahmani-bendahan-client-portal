@@ -1274,4 +1274,31 @@ CREATE TABLE IF NOT EXISTS rate_limit_hits (
 CREATE INDEX IF NOT EXISTS rate_limit_hits_key ON rate_limit_hits (key, hit_at);
 CREATE INDEX IF NOT EXISTS rate_limit_hits_age ON rate_limit_hits (hit_at);
 
+
+-- -------------------------------------------------------------
+--  מועדים חוקיים (docs/10, משרד הביטחון וסוכן המיילים)
+--  מועד ערר שגוי עלול לגרום לאובדן זכות. לכן אין כאן מספרים
+--  בזרע: הקטלוג (server/deadlines.py) מגדיר *אילו* מועדים יש,
+--  ועורך דין מזין את מספר הימים ואת המקור בדין. מועד בלי
+--  מספר, מקור ומאשר אינו מחושב בשום מקום במערכת.
+-- -------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS legal_deadlines (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  firm_id      uuid NOT NULL REFERENCES firms(id) ON DELETE RESTRICT,
+  code         text NOT NULL CHECK (code ~ '^[a-z]+\.[a-z_]+$'),
+  label        text NOT NULL,
+  authority    text NOT NULL CHECK (authority IN ('nii', 'mod')),
+  counted_from text NOT NULL,
+  days         integer CHECK (days IS NULL OR days BETWEEN 1 AND 3650),
+  source       text,
+  status       text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved')),
+  approved_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  approved_at  timestamptz,
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (firm_id, code),
+  CONSTRAINT approved_is_complete CHECK (status <> 'approved' OR (
+    days IS NOT NULL AND source IS NOT NULL AND length(trim(source)) > 0
+    AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL))
+);
+
 COMMIT;

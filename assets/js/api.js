@@ -276,6 +276,14 @@
                       { action: action });
     },
     officeRights: function () { return Api.get('/api/office/rights'); },
+    legalDeadlines: function () { return Api.get('/api/office/deadlines'); },
+    setLegalDeadline: function (code, days, source) {
+      return Api.post('/api/office/deadlines/' + encodeURIComponent(code),
+                      { days: days, source: source });
+    },
+    revokeLegalDeadline: function (code) {
+      return Api.post('/api/office/deadlines/' + encodeURIComponent(code) + '/revoke');
+    },
     saveRight: function (body) { return Api.post('/api/office/rights', body); },
     setRightStatus: function (id, status) {
       return Api.post('/api/office/rights/' + encodeURIComponent(id) + '/status', { status: status });

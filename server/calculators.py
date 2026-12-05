@@ -154,7 +154,7 @@ CALCULATORS = {
     },
     "mod.idf_disability": {
         "title": "נכי צה\"ל (משרד הביטחון)",
-        "claims": [],
+        "claims": ["mod-recognition", "mod-aggravation"],
         "type": "formula",
         "inputs": [
             {"name": "percent", "label": "דרגת נכות (%)", "type": "int", "min": 0, "max": 100,

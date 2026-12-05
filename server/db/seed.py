@@ -40,9 +40,42 @@ STAGES = [
     ("סיום התיק ותשלום הגמלה",    "קבלת ההחלטה הסופית, חישוב רטרו ותשלום הגמלה."),
 ]
 
+# ------------------------------------------------------------------
+#  משרד הביטחון - חוק הנכים (תגמולים ושיקום), אגף השיקום.
+#
+#  שני ערוצי השגה שונים, ולכן שני שלבים נפרדים:
+#    על החלטת קצין התגמולים (הכרה)   -> ועדת ערעורים
+#    על החלטת ועדה רפואית (דרגה)     -> ועדה רפואית עליונה
+#  **על המשרד לעבור על המסלולים ולאשר** - כמו במסלולי ביטוח לאומי.
+# ------------------------------------------------------------------
+MOD_RECOGNITION_STAGES = [
+    ("פתיחת תיק ואיסוף מסמכים",     "ייפוי כוח, תיעוד השירות, התיק הרפואי הצבאי ומסמכים רפואיים."),
+    ("הגשת תביעה לקצין התגמולים",   "הגשת התביעה להכרה בנכות לאגף השיקום בצירוף האסמכתאות."),
+    ("בירור התביעה",                "קצין התגמולים בוחן את הקשר בין הפגיעה לשירות, ולעתים מבקש השלמות או חוות דעת."),
+    ("החלטת קצין התגמולים",         "החלטה בשאלת ההכרה. על דחייה ניתן לערער לוועדת ערעורים."),
+    ("ערעור לוועדת ערעורים",        "ככל שנדרש - ערעור על החלטת קצין התגמולים."),
+    ("ועדה רפואית",                 "לאחר ההכרה: ועדה רפואית לקביעת דרגת הנכות."),
+    ("ערר לוועדה רפואית עליונה",    "ככל שנדרש - ערר על החלטת הוועדה הרפואית."),
+    ("סיום התיק ותגמולים",          "קביעת הדרגה הסופית ותחילת תשלום התגמולים."),
+]
+
+MOD_AGGRAVATION_STAGES = [
+    ("פתיחת תיק ואיסוף מסמכים",       "ייפוי כוח, פרוטוקול הוועדה האחרונה ומסמכים רפואיים עדכניים."),
+    ("הגשת בקשה לבדיקה מחדש",          "בקשה להחמרה בצירוף חוות דעת על השינוי במצב."),
+    ("זימון לוועדה רפואית",            "קבלת זימון והכנה מקדימה."),
+    ("ועדה רפואית",                    "התייצבות בוועדה וקביעת הדרגה מחדש."),
+    ("קבלת החלטת הוועדה",              "פרוטוקול הוועדה מתקבל ונבחן על ידי המשרד."),
+    ("ערר לוועדה רפואית עליונה",       "ככל שנדרש - ערר על החלטת הוועדה."),
+    ("סיום התיק ועדכון התגמול",        "הדרגה החדשה נקבעת והתגמול מתעדכן."),
+]
+
+# (שם, קוד, מיקום, שלבים). מקור אחד לרשימה: גם seed_claim_types.py
+# זורע ממנה אידמפוטנטית למסד קיים.
 CLAIM_TYPES = [
-    ("נכות כללית",  "general-disability", 1),
-    ("נכות מעבודה", "work-injury",        2),
+    ("נכות כללית",                     "general-disability", 1, STAGES),
+    ("נכות מעבודה",                    "work-injury",        2, STAGES),
+    ("הכרה כנכה צה\"ל (משרד הביטחון)",  "mod-recognition",    3, MOD_RECOGNITION_STAGES),
+    ("החמרה - משרד הביטחון",            "mod-aggravation",    4, MOD_AGGRAVATION_STAGES),
 ]
 
 TASK_TYPES = [
@@ -249,7 +282,7 @@ def run(conn) -> dict:
 
         claim_types = {}
         stages = {}
-        for name, code, position in CLAIM_TYPES:
+        for name, code, position, track in CLAIM_TYPES:
             cur.execute(
                 """INSERT INTO claim_types (firm_id, name, code, position)
                    VALUES (%s,%s,%s,%s) RETURNING id""",
@@ -258,12 +291,12 @@ def run(conn) -> dict:
             ct_id = cur.fetchone()[0]
             claim_types[code] = ct_id
             stages[code] = []
-            for i, (title, desc) in enumerate(STAGES, start=1):
+            for i, (title, desc) in enumerate(track, start=1):
                 cur.execute(
                     """INSERT INTO stage_templates
                          (firm_id, claim_type_id, position, title, description, is_terminal)
                        VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-                    (firm_id, ct_id, i, title, desc, i == len(STAGES)),
+                    (firm_id, ct_id, i, title, desc, i == len(track)),
                 )
                 stages[code].append(cur.fetchone()[0])
         counts["claim_types"] = len(claim_types)
@@ -394,6 +427,10 @@ def run(conn) -> dict:
                      d["is_permanent"], d["appeal_deadline"], d["office_note"],
                      users[c["lawyer_email"]]),
                 )
+
+        # קטלוג המועדים החוקיים - בלי ימים. עורך דין מזין ומאשר.
+        from .. import deadlines
+        counts["legal_deadlines"] = deadlines.sync(cur, firm_id)
 
     conn.commit()
     return counts
