@@ -1275,6 +1275,31 @@ CREATE INDEX IF NOT EXISTS rate_limit_hits_key ON rate_limit_hits (key, hit_at);
 CREATE INDEX IF NOT EXISTS rate_limit_hits_age ON rate_limit_hits (hit_at);
 
 
+
+-- -------------------------------------------------------------
+--  חיובים נוספים ללקוח (fees.py - "account")
+--  כל מה שהלקוח חייב למשרד מעבר לנוסחת שכר הטרחה: הוצאות (חוות
+--  דעת, אגרות, צילומים), תשלום קבוע נוסף, או תשלום לפי פריסה.
+--  amount הוא הסכום הסופי לתשלום, כולל מע"מ אם חל - כפי שהוא
+--  מוצג ללקוח. התיאור מוצג ללקוח.
+--  due_date ריק = לתשלום מיד. תאריך עתידי = "צפוי", לא "חייב".
+--  רישום כספי אינו נמחק: חיוב שגוי מבוטל ונשאר.
+-- -------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS client_charges (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  firm_id       uuid NOT NULL REFERENCES firms(id) ON DELETE RESTRICT,
+  case_id       uuid NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  kind          text NOT NULL DEFAULT 'expense'
+                CHECK (kind IN ('expense', 'fee', 'installment', 'other')),
+  description   text NOT NULL CHECK (length(trim(description)) BETWEEN 2 AND 200),
+  amount        numeric(12,2) NOT NULL CHECK (amount > 0),
+  due_date      date,
+  cancelled_at  timestamptz,
+  created_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS client_charges_case ON client_charges (case_id) WHERE cancelled_at IS NULL;
+
 -- -------------------------------------------------------------
 --  מועדים חוקיים (docs/10, משרד הביטחון וסוכן המיילים)
 --  מועד ערר שגוי עלול לגרום לאובדן זכות. לכן אין כאן מספרים

@@ -51,16 +51,76 @@ def _monthly_split(p, window, today):
     return done, total - done
 
 
-def compute(agreement, payments, fee_payments, *, vat_percent, today=None):
+def account(fee, charges, fee_payments, today):
+    """
+    החשבון של הלקוח מול המשרד: שכר הטרחה + חיובים נוספים - מה ששולם.
+
+    זו התשובה ל"כמה שילם וכמה עוד נשאר". fee["balance"] נשאר כפי
+    שהיה (שכר טרחה בלבד), כדי שמסכים קיימים לא ישנו משמעות בשקט.
+
+    חיוב בלי תאריך, או שתאריכו הגיע, הוא "לתשלום עכשיו". חיוב
+    עתידי הוא "צפוי" - הוא אינו נכנס ליתרה, כדי שלקוח עם פריסה
+    לא יוצג כחייב לפני הזמן.
+    """
+    lines = []
+    charges_now = charges_later = ZERO
+    next_due = None
+    for c in charges:
+        amount = money(c["amount"])
+        due = c.get("due_date")
+        is_now = due is None or due <= today
+        if is_now:
+            charges_now += amount
+        else:
+            charges_later += amount
+            next_due = due if next_due is None else min(next_due, due)
+        lines.append({"chargeId": str(c["id"]), "kind": c["kind"],
+                      "description": c["description"], "amount": amount,
+                      "dueDate": due.isoformat() if due else None, "now": is_now})
+
+    fee_now = fee["dueNow"] if fee else ZERO
+    fee_later = fee["dueLater"] if fee else ZERO
+    paid = money(sum((money(f["amount"]) for f in fee_payments), ZERO))
+    total_now = fee_now + charges_now
+    balance = money(total_now - paid)
+    if total_now == ZERO and paid == ZERO and not (fee_later or charges_later):
+        status = "none"
+    elif balance > ZERO:
+        status = "owes"
+    elif balance < ZERO:
+        status = "credit"          # שולם יותר מהמגיע עד עכשיו (מקדמה)
+    else:
+        status = "settled"
+    last_paid = max((f["paid_at"] for f in fee_payments if f.get("paid_at")), default=None)
+    return {
+        "charges": lines,
+        "feeNow": money(fee_now), "feeLater": money(fee_later),
+        "chargesNow": money(charges_now), "chargesLater": money(charges_later),
+        "totalNow": money(total_now), "totalLater": money(fee_later + charges_later),
+        "paid": paid, "balance": balance, "status": status,
+        "nextDueDate": next_due.isoformat() if next_due else None,
+        "lastPaidAt": last_paid.isoformat() if last_paid else None,
+    }
+
+
+def compute(agreement, payments, fee_payments, *, vat_percent, today=None, charges=()):
     """
     agreement    - dict מ-fee_agreements, או None
     payments     - שורות benefit_payments (בלי מבוטלות)
     fee_payments - שורות fee_payments (בלי מבוטלות)
+    charges      - שורות client_charges (בלי מבוטלות)
 
     מחזיר dict עם:
       benefits - מה הלקוח קיבל, מה צפוי, וקצבה חודשית פעילה
       fee      - None בלי הסכם; אחרת השורות, הסכומים והיתרה
+      account  - החשבון המלא: שכר טרחה + חיובים - תשלומים (account())
     """
+    result = _compute(agreement, payments, fee_payments, vat_percent=vat_percent, today=today)
+    result["account"] = account(result["fee"], charges, fee_payments, today or date.today())
+    return result
+
+
+def _compute(agreement, payments, fee_payments, *, vat_percent, today=None):
     today = today or date.today()
     vat_rate = Decimal(str(vat_percent)) / 100
 

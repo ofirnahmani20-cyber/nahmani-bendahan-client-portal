@@ -161,6 +161,7 @@
           <li><a href="#tasks" data-view="tasks">ניהול משימות</a></li>
           <li><a href="#cases" data-view="cases">תיקי המשרד</a></li>
           <li><a href="#closed" data-view="closed">הושלמו ושכר טרחה</a></li>
+          <li><a href="#receivables" data-view="receivables">גבייה</a></li>
           <li><a href="#documents" data-view="documents">מסמכים</a></li>
           <li><a href="#clients" data-view="clients">לקוחות</a></li>
           <li><a href="#reports" data-view="reports">דוחות</a></li>
@@ -236,6 +237,7 @@
       <li><button type="button" class="drawer-link" data-view="tasks"><span>ניהול משימות</span></button></li>
       <li><button type="button" class="drawer-link" data-view="cases"><span>תיקי המשרד</span></button></li>
       <li><button type="button" class="drawer-link" data-view="closed"><span>תיקים שהושלמו ושכר טרחה</span></button></li>
+      <li><button type="button" class="drawer-link" data-view="receivables"><span>גבייה</span></button></li>
       <li><button type="button" class="drawer-link" data-view="documents"><span>מסמכים</span></button></li>
       <li><button type="button" class="drawer-link" data-view="clients"><span>לקוחות</span></button></li>
       <li><button type="button" class="drawer-link" data-view="reports"><span>דוחות</span></button></li>
@@ -485,6 +487,28 @@
           <ul class="plain-list closed-list" id="closedList"></ul>
         </div>
         <div class="block" id="feesGap"></div>
+      </div>
+
+      <!-- ---- גבייה (12.26) ----
+           מי חייב למשרד וכמה, בכל התיקים שאיש הצוות רואה. החישוב
+           בשרת (fees.account): שכר טרחה + חיובים נוספים - תשלומים. -->
+      <div class="view" id="view-receivables" hidden>
+        <h1 class="view-title" tabindex="-1">גבייה</h1>
+        <p class="lead">כמה כל לקוח שילם וכמה נשאר לו לשלם. חיוב עם מועד עתידי מופיע כ"צפוי"
+          ואינו נכנס ליתרה עד שמועדו מגיע.</p>
+        <section class="block" aria-labelledby="h-recv-sum">
+          <h2 id="h-recv-sum">סיכום</h2>
+          <dl class="money-sum" id="recvSum"></dl>
+        </section>
+        <section class="block" aria-labelledby="h-recv-list">
+          <h2 id="h-recv-list">לפי תיק</h2>
+          <div class="field">
+            <label class="check"><input type="checkbox" id="recvOwingOnly" checked>
+              רק לקוחות עם יתרה לתשלום</label>
+          </div>
+          <div class="alert alert-error" id="recvError" role="alert" hidden></div>
+          <ul class="plain-list" id="recvList"></ul>
+        </section>
       </div>
 
       <!-- ---- מסמכים: הקלסר ----
@@ -1122,6 +1146,34 @@
             <div class="field"><label for="agSigned">תאריך חתימה</label>
               <input type="date" id="agSigned"></div>
             <button type="submit" class="btn btn-primary btn-sm">שמירת ההסכם</button>
+          </form>
+        </section>
+
+        <!-- 12.26: החשבון המלא - שכר טרחה + חיובים נוספים - תשלומים -->
+        <section class="block" aria-labelledby="h-account">
+          <h3 id="h-account">חשבון הלקוח מול המשרד</h3>
+          <dl class="money-sum" id="accountSum"></dl>
+          <h4>חיובים נוספים</h4>
+          <p class="item-note">הוצאות (חוות דעת, אגרות), תשלום קבוע או פריסה לתשלומים. הסכום הוא
+            הסכום הסופי לתשלום, כולל מע"מ אם חל. <strong>התיאור מוצג ללקוח.</strong>
+            חיוב עם מועד עתידי אינו נכנס ליתרה עד שמועדו מגיע.</p>
+          <ul class="plain-list" id="chargeList"></ul>
+          <div class="alert alert-error" id="chargeError" role="alert" hidden></div>
+          <form id="chargeForm" class="money-form" novalidate>
+            <div class="field"><label for="chKind">סוג</label>
+              <select id="chKind">
+                <option value="expense">הוצאה</option>
+                <option value="fee">שכר טרחה קבוע</option>
+                <option value="installment">תשלום בפריסה</option>
+                <option value="other">אחר</option>
+              </select></div>
+            <div class="field"><label for="chDesc">תיאור</label>
+              <input type="text" id="chDesc" maxlength="200"></div>
+            <div class="field"><label for="chAmount">סכום (₪)</label>
+              <input type="number" id="chAmount" min="0" step="0.01" dir="ltr"></div>
+            <div class="field"><label for="chDue">מועד תשלום (ריק = מיד)</label>
+              <input type="date" id="chDue"></div>
+            <button type="submit" class="btn btn-primary btn-sm">הוספת חיוב</button>
           </form>
         </section>
 

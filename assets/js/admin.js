@@ -190,6 +190,7 @@
     tasks:     { el: 'view-tasks',     title: 'ניהול משימות' },
     cases:     { el: 'view-cases',     title: 'תיקי המשרד' },
     closed:    { el: 'view-closed',    title: 'תיקים שהושלמו ושכר טרחה' },
+    receivables: { el: 'view-receivables', title: 'גבייה' },
     documents: { el: 'view-documents', title: 'מסמכים' },
     clients:   { el: 'view-clients',   title: 'לקוחות' },
     reports:   { el: 'view-reports',   title: 'דוחות' },
@@ -292,6 +293,7 @@
       return loadCatalogs();
     }
     if (name === 'closed')    return loadClosed();
+    if (name === 'receivables') return loadReceivables();
     if (name === 'reports') return renderLog(null, 'firmLogList');
     return Promise.resolve();
   }
@@ -1065,8 +1067,122 @@
       renderBenefits(data.payments);
       renderAgreement(data.agreement);
       renderFeePayments(data.feePayments);
+      renderAccount(data.calc.account);
     }).catch(function (err) { moneyError('benefitError', err); });
   }
+
+  /* ---- החשבון המלא וחיובים נוספים (12.26) ---- */
+
+  var CHARGE_LABEL = { expense: 'הוצאה', fee: 'שכר טרחה קבוע', installment: 'תשלום בפריסה',
+                       other: 'אחר' };
+
+  function accountRows(dl, a) {
+    sumRow(dl, 'שכר טרחה שמגיע עכשיו', shekel(a.feeNow));
+    sumRow(dl, 'חיובים נוספים לתשלום', shekel(a.chargesNow));
+    sumRow(dl, 'סה"כ לתשלום עד היום', shekel(a.totalNow));
+    sumRow(dl, 'שולם', shekel(a.paid));
+    sumRow(dl, Number(a.balance) < 0 ? 'יתרת זכות ללקוח' : 'נשאר לשלם',
+           shekel(Math.abs(Number(a.balance))), true);
+    if (Number(a.totalLater)) {
+      sumRow(dl, 'צפוי בהמשך', shekel(a.totalLater) +
+             (a.nextDueDate ? ' (החיוב הבא ' + formatDate(a.nextDueDate) + ')' : ''));
+    }
+  }
+
+  function renderAccount(a) {
+    var dl = $('accountSum');
+    dl.textContent = '';
+    accountRows(dl, a);
+    var ul = $('chargeList');
+    ul.textContent = '';
+    if (!a.charges.length) { ul.appendChild(el('li', 'item-note', 'אין חיובים נוספים.')); return; }
+    a.charges.forEach(function (c) {
+      var li = el('li', 'money-row');
+      var text = (CHARGE_LABEL[c.kind] || c.kind) + ' · ' + c.description + ' · ' + shekel(c.amount) +
+                 (c.dueDate ? ' · לתשלום עד ' + formatDate(c.dueDate) : ' · לתשלום מיד') +
+                 (c.now ? '' : ' (צפוי)');
+      li.appendChild(el('span', null, text));
+      var x = el('button', 'btn btn-quiet btn-sm', 'ביטול');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'ביטול החיוב ' + text);
+      x.addEventListener('click', function () {
+        if (!confirm('לבטל את החיוב? הרישום יישאר בהיסטוריה.')) return;
+        Api.cancelCharge(c.chargeId).then(loadMoney, function (e) { moneyError('chargeError', e); });
+      });
+      li.appendChild(x);
+      ul.appendChild(li);
+    });
+  }
+
+  $('chargeForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var body = { kind: $('chKind').value, description: $('chDesc').value.trim(),
+                 amount: Number($('chAmount').value), due_date: $('chDue').value || null };
+    if (!(body.amount > 0) || body.description.length < 2) {
+      return moneyError('chargeError', { message: 'צריך תיאור וסכום.' });
+    }
+    Api.addCharge(openId, body).then(function () {
+      moneyError('chargeError', null);
+      $('chargeForm').reset();
+      announce('החיוב נרשם.');
+      return loadMoney();
+    }, function (err) { moneyError('chargeError', err); });
+  });
+
+  /* ---- גבייה: כל התיקים (12.26) ---- */
+
+  var recvData = null;
+
+  function renderReceivables() {
+    var ul = $('recvList');
+    ul.textContent = '';
+    var owingOnly = $('recvOwingOnly').checked;
+    var rows = recvData.cases.filter(function (r) { return !owingOnly || r.status === 'owes'; });
+    if (!rows.length) {
+      ul.appendChild(el('li', 'item-note', owingOnly ? 'אין לקוחות עם יתרה לתשלום.'
+                                                      : 'אין עדיין נתונים כספיים בתיקים.'));
+      return;
+    }
+    rows.forEach(function (r) {
+      var li = el('li', 'right-row');
+      li.appendChild(el('h4', null, r.client + ' · ' + r.caseNumber));
+      li.appendChild(el('p', 'item-note', r.claimType + (r.assignee ? ' · ' + r.assignee : '')));
+      var dl = el('dl', 'money-sum');
+      sumRow(dl, 'לתשלום עד היום', shekel(r.totalNow));
+      sumRow(dl, 'שולם', shekel(r.paid) + (r.lastPaidAt ? ' (אחרון ' + formatDate(r.lastPaidAt) + ')' : ''));
+      sumRow(dl, Number(r.balance) < 0 ? 'יתרת זכות' : 'נשאר לשלם',
+             shekel(Math.abs(Number(r.balance))), true);
+      if (Number(r.totalLater)) {
+        sumRow(dl, 'צפוי בהמשך', shekel(r.totalLater) +
+               (r.nextDueDate ? ' (הבא ' + formatDate(r.nextDueDate) + ')' : ''));
+      }
+      li.appendChild(dl);
+      var go = el('button', 'btn btn-outline btn-sm', 'לכספי התיק');
+      go.type = 'button';
+      go.addEventListener('click', function () { openCase(r.caseId, 'money'); });
+      li.appendChild(go);
+      ul.appendChild(li);
+    });
+  }
+
+  function loadReceivables() {
+    return Api.receivables().then(function (data) {
+      recvData = data;
+      var dl = $('recvSum');
+      dl.textContent = '';
+      sumRow(dl, 'לקוחות עם יתרה', String(data.owing));
+      sumRow(dl, 'סה"כ לתשלום עד היום', shekel(data.totals.totalNow));
+      sumRow(dl, 'סה"כ שולם', shekel(data.totals.paid));
+      sumRow(dl, 'סה"כ נשאר לגבות', shekel(data.totals.balance), true);
+      sumRow(dl, 'צפוי בהמשך', shekel(data.totals.totalLater));
+      moneyError('recvError', null);
+      renderReceivables();
+    }).catch(function (err) { moneyError('recvError', err); });
+  }
+
+  $('recvOwingOnly').addEventListener('change', function () {
+    if (recvData) renderReceivables();
+  });
 
   function renderMoneySum(calc) {
     var dl = $('moneySum');

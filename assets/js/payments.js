@@ -88,14 +88,39 @@
       row(calc, 'הסכום שהאחוז חל עליו (מה שכבר שולם לך)', shekel(f.baseNow));
       row(calc, 'שכר טרחה לפני מע"מ', shekel(f.beforeVatNow));
       if (!f.vatIncluded) row(calc, 'מע"מ', shekel(f.vatNow));
-      row(calc, 'סך הכול עד היום', shekel(f.dueNow));
-      row(calc, 'שילמת', shekel(f.paid));
-      row(calc, Number(f.balance) < 0 ? 'יתרת זכות לטובתך' : 'נותר לתשלום',
-          shekel(Math.abs(Number(f.balance))));
+      row(calc, 'שכר טרחה עד היום', shekel(f.dueNow));
       if (Number(f.dueLater)) {
         row(calc, 'יגיע בהמשך, כשיתקבלו התשלומים הצפויים', shekel(f.dueLater));
       }
       sec.appendChild(calc);
+    }
+
+    /* ---- החשבון שלך מול המשרד: מה שילמת ומה נשאר (12.26) ----
+       שכר הטרחה + חיובים נוספים - מה ששילמת. יתרה אחת, לא שתיים. */
+    var a = c.calc.account;
+    if (a && a.status !== 'none') {
+      sec.appendChild(el('h3', null, 'החשבון שלך מול המשרד'));
+      if (a.charges.length) {
+        var cl = el('ul', 'plain-list pay-list');
+        a.charges.forEach(function (ch) {
+          cl.appendChild(el('li', null, ch.description + ': ' + shekel(ch.amount) +
+            (ch.dueDate ? (ch.now ? ', לתשלום מ-' : ', לתשלום ב-') + date(ch.dueDate) : '')));
+        });
+        sec.appendChild(cl);
+      }
+      var acc = el('dl', 'pay-sum');
+      if (Number(a.chargesNow)) {
+        row(acc, 'שכר טרחה', shekel(a.feeNow));
+        row(acc, 'חיובים נוספים', shekel(a.chargesNow));
+      }
+      row(acc, 'סך הכול לתשלום עד היום', shekel(a.totalNow));
+      row(acc, 'שילמת', shekel(a.paid));
+      row(acc, Number(a.balance) < 0 ? 'יתרת זכות לטובתך' : 'נותר לתשלום',
+          shekel(Math.abs(Number(a.balance))));
+      if (Number(a.chargesLater)) {
+        row(acc, 'תשלומים עתידיים לפי המועדים', shekel(a.chargesLater));
+      }
+      sec.appendChild(acc);
     }
     return sec;
   }

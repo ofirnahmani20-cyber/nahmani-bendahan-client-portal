@@ -276,6 +276,13 @@
                       { action: action });
     },
     officeRights: function () { return Api.get('/api/office/rights'); },
+    addCharge: function (caseId, body) {
+      return Api.post('/api/office/cases/' + encodeURIComponent(caseId) + '/charges', body);
+    },
+    cancelCharge: function (id) {
+      return Api.post('/api/office/charges/' + encodeURIComponent(id) + '/cancel');
+    },
+    receivables: function () { return Api.get('/api/office/receivables'); },
     legalDeadlines: function () { return Api.get('/api/office/deadlines'); },
     setLegalDeadline: function (code, days, source) {
       return Api.post('/api/office/deadlines/' + encodeURIComponent(code),

@@ -9,6 +9,9 @@ api_payments.py - תשלומים ושכר טרחה (docs/10, v1 סעיף 5).
     POST /api/office/benefit-payments/{id}/cancel
     POST /api/office/cases/{id}/fee-payments         תשלום של הלקוח למשרד
     POST /api/office/fee-payments/{id}/cancel
+    POST /api/office/cases/{id}/charges              חיוב נוסף (הוצאה, תשלום קבוע, פריסה)
+    POST /api/office/charges/{id}/cancel
+    GET  /api/office/receivables                     גבייה: מי חייב כמה, בכל התיקים בהיקף
 
 לקוח:
     GET  /api/client/payments                        כל התיקים שלו
@@ -35,6 +38,7 @@ router = APIRouter()
 KINDS = ("retro", "grant", "monthly", "other")
 PAYERS = ("nii", "mod", "insurer", "pension_fund", "other")
 METHODS = ("transfer", "check", "cash", "card", "offset", "other")
+CHARGE_KINDS = ("expense", "fee", "installment", "other")
 
 
 def _date(value, field):
@@ -64,9 +68,12 @@ def _load(cur, case_id, firm_id):
     cur.execute("""select * from fee_payments where case_id = %s and cancelled_at is null
                     order by paid_at, created_at""", (case_id,))
     fee_payments = cur.fetchall()
+    cur.execute("""select * from client_charges where case_id = %s and cancelled_at is null
+                    order by due_date nulls first, created_at""", (case_id,))
+    charges = cur.fetchall()
     cur.execute("select vat_percent from firms where id = %s", (firm_id,))
     vat = cur.fetchone()["vat_percent"]
-    calc = fees.compute(agreement, payments, fee_payments, vat_percent=vat)
+    calc = fees.compute(agreement, payments, fee_payments, vat_percent=vat, charges=charges)
     return agreement, payments, fee_payments, calc
 
 
@@ -294,6 +301,98 @@ def cancel_fee_payment(payment_id: str, request: Request, identity=Depends(requi
 
 
 # ================================================================
+#  חיובים נוספים וגבייה
+# ================================================================
+
+class Charge(BaseModel):
+    kind: str = "expense"
+    description: str = Field(min_length=2, max_length=200)
+    amount: float = Field(gt=0, le=10_000_000)
+    due_date: str | None = None
+
+
+@router.post("/api/office/cases/{case_id}/charges")
+def add_charge(case_id: str, body: Charge, request: Request, identity=Depends(require_staff)):
+    require_csrf(request)
+    if body.kind not in CHARGE_KINDS:
+        raise HTTPException(status_code=400, detail="סוג חיוב לא מוכר.")
+    description = " ".join(body.description.split())
+    if len(description) < 2:
+        raise HTTPException(status_code=400, detail="צריך תיאור לחיוב.")
+    due = _date(body.due_date, "מועד התשלום")
+    with cursor(commit=True) as cur:
+        _case(cur, case_id, identity)
+        cur.execute(
+            """insert into client_charges (firm_id, case_id, kind, description, amount,
+                                           due_date, created_by_user_id)
+               values (%s, %s, %s, %s, %s, %s, %s) returning id""",
+            (identity.firm_id, case_id, body.kind, description, body.amount, due,
+             identity.subject_id))
+        charge_id = cur.fetchone()["id"]
+    # התיאור אינו נרשם: טקסט חופשי עלול לכלול פרט רפואי ("חוות דעת אורתופד")
+    audit.record(identity, "office.charge_added", entity_type="case",
+                 entity_id=case_id, case_id=case_id, request=request,
+                 metadata={"kind": body.kind})
+    return {"ok": True, "id": str(charge_id)}
+
+
+@router.post("/api/office/charges/{charge_id}/cancel")
+def cancel_charge(charge_id: str, request: Request, identity=Depends(require_staff)):
+    require_csrf(request)
+    with cursor(commit=True) as cur:
+        row = _owned_payment(cur, "client_charges", charge_id, identity)
+        cur.execute("update client_charges set cancelled_at = now() where id = %s", (charge_id,))
+    audit.record(identity, "office.charge_cancelled", entity_type="case",
+                 entity_id=str(row["case_id"]), case_id=str(row["case_id"]), request=request)
+    return {"ok": True}
+
+
+@router.get("/api/office/receivables")
+def receivables(request: Request, identity=Depends(require_staff)):
+    """
+    מבט גבייה על כל התיקים שאיש הצוות רואה: כמה מגיע עכשיו, כמה
+    שולם, מה היתרה ומה צפוי. רק תיקים שיש בהם נתון כספי למשרד.
+    """
+    rows = []
+    totals = {"totalNow": fees.ZERO, "paid": fees.ZERO, "balance": fees.ZERO,
+              "totalLater": fees.ZERO}
+    with cursor() as cur:
+        cur.execute("""select c.id, c.case_number, c.status, cl.full_name as client_name,
+                              ct.name as claim_type, u.full_name as assignee
+                         from cases c
+                         join clients cl on cl.id = c.client_id
+                         join claim_types ct on ct.id = c.claim_type_id
+                         left join users u on u.id = c.assigned_user_id
+                        where c.firm_id = %s and """ + case_scope(identity) + """
+                          and (exists (select 1 from fee_agreements a where a.case_id = c.id)
+                               or exists (select 1 from client_charges ch
+                                           where ch.case_id = c.id and ch.cancelled_at is null)
+                               or exists (select 1 from fee_payments f
+                                           where f.case_id = c.id and f.cancelled_at is null))
+                        order by c.case_number""", (identity.firm_id,))
+        for c in cur.fetchall():
+            acc = _load(cur, c["id"], identity.firm_id)[3]["account"]
+            if acc["status"] == "none":
+                continue
+            for k in ("totalNow", "paid", "totalLater"):
+                totals[k] += acc[k]
+            # "נשאר לגבות" - רק יתרות חובה. יתרת זכות של לקוח אחד אינה
+            # מקטינה את מה שלקוח אחר חייב.
+            totals["balance"] += max(acc["balance"], fees.ZERO)
+            rows.append({"caseId": str(c["id"]), "caseNumber": c["case_number"],
+                         "caseStatus": c["status"], "client": c["client_name"],
+                         "claimType": c["claim_type"], "assignee": c["assignee"],
+                         **{k: acc[k] for k in ("totalNow", "paid", "balance", "totalLater",
+                                                "status", "nextDueDate", "lastPaidAt")}})
+    # החייבים קודם, ובתוכם הגבוה ביותר
+    rows.sort(key=lambda r: (r["status"] != "owes", -r["balance"]))
+    audit.record(identity, "office.receivables_viewed", request=request,
+                 metadata={"result_count": len(rows)})
+    return fees.jsonable({"cases": rows, "totals": totals,
+                          "owing": sum(1 for r in rows if r["status"] == "owes")})
+
+
+# ================================================================
 #  לקוח
 # ================================================================
 
@@ -311,7 +410,7 @@ def client_payments(request: Request, identity=Depends(require_client)):
                         order by c.opened_at desc""", (identity.subject_id, identity.firm_id))
         for c in cur.fetchall():
             agreement, payments, fee_payments, calc = _load(cur, c["id"], identity.firm_id)
-            if not (agreement or payments or fee_payments):
+            if not (agreement or payments or fee_payments or calc["account"]["charges"]):
                 continue
             out.append({
                 "caseNumber": c["case_number"], "claimType": c["claim_type"],
