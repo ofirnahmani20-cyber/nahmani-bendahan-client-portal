@@ -217,6 +217,16 @@ GET             /api/office/deadlines                                 מועדי
 POST            /api/office/deadlines/:code      { days, source }     [admin] קביעה = אישור
 POST            /api/office/deadlines/:code/revoke                    [admin] חזרה לטיוטה
 GET             /api/office/deadlines/:code/due?start=YYYY-MM-DD      null אם לא אושר
+POST            /api/office/cases/:id/charges    { kind, description, amount, due_date }
+POST            /api/office/charges/:id/cancel
+GET             /api/office/receivables                               גבייה, בהיקף איש הצוות
+GET             /api/office/contract-fields | contract-templates
+POST            /api/office/contract-templates?name=&kind=&claim_codes=   [admin] multipart file
+POST            /api/office/contract-templates/:id/status { approved|retired }  [admin]
+GET             /api/office/contract-templates/:id/file
+GET             /api/office/cases/:id/contracts | contract-values
+POST            /api/office/cases/:id/contracts   { template_id }
+POST            /api/office/case-contracts/:id/status { sent|signed|cancelled, signed_at }
 GET/POST/PATCH  /api/office/users                                     [admin]
 ```
 

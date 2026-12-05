@@ -290,6 +290,7 @@
     if (name === 'clients')   return loadClients();
     if (name === 'settings') {
       if (window.AdminBenefits) window.AdminBenefits.load(staff);
+      if (window.AdminContracts) window.AdminContracts.loadTemplates(staff);
       return loadCatalogs();
     }
     if (name === 'closed')    return loadClosed();
@@ -501,6 +502,18 @@
     'office.benefit_payment_cancelled': 'בוטל תשלום מהגוף',
     'office.fee_payment_recorded':      'נרשם תשלום שכר טרחה',
     'office.fee_payment_cancelled':     'בוטל תשלום שכר טרחה',
+    'office.charge_added':              'נוסף חיוב ללקוח',
+    'office.charge_cancelled':          'בוטל חיוב ללקוח',
+    'office.receivables_viewed':        'נצפה מסך הגבייה',
+    'office.legal_deadline_set':        'נקבע ואושר מועד חוקי',
+    'office.legal_deadline_revoked':    'בוטל אישור של מועד חוקי',
+    'office.contract_template_uploaded': 'הועלתה תבנית חוזה',
+    'office.contract_template_rejected': 'נחסמה תבנית חוזה בסריקה',
+    'office.contract_template_status':  'שונה מצב של תבנית חוזה',
+    'office.contract_template_downloaded': 'הורדה תבנית חוזה',
+    'office.contract_values_viewed':    'נצפו נתוני התיק לחוזה',
+    'office.contract_created':          'נוצר חוזה בתיק',
+    'office.contract_status':           'שונה מצב של חוזה בתיק',
     'client.payments_viewed':           'הלקוח צפה בתשלומים',
     'client.calculator_used':           'הלקוח השתמש במחשבון',
     'office.calc_parameter_set':        'עודכן נתון של מחשבון',
@@ -1068,6 +1081,7 @@
       renderAgreement(data.agreement);
       renderFeePayments(data.feePayments);
       renderAccount(data.calc.account);
+      if (window.AdminContracts) window.AdminContracts.loadCase(caseId);
     }).catch(function (err) { moneyError('benefitError', err); });
   }
 

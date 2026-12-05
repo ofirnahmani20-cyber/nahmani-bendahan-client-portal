@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (api_auth, api_binder, api_client, api_conversation, api_benefits, api_deadlines, api_intake, api_mailbox, api_payments, api_medical, api_office,
+from . import (api_auth, api_binder, api_client, api_contracts, api_conversation, api_benefits, api_deadlines, api_intake, api_mailbox, api_payments, api_medical, api_office,
                api_requirements, api_search, audit, crypto, maintenance, scan, throttle)
 from .auth import require_csrf, require_staff
 from .db.pool import healthy as db_healthy
@@ -105,6 +105,7 @@ app.include_router(api_mailbox.router)
 app.include_router(api_payments.router)
 app.include_router(api_benefits.router)
 app.include_router(api_deadlines.router)
+app.include_router(api_contracts.router)
 
 
 # ============================================================

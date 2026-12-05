@@ -8,12 +8,12 @@
 <meta name="robots" content="noindex, nofollow">
 <!-- tokens מצהיר בלבד ואינו דורס דבר; ds מעצב, והכול בתוכו
      תחת body.admin. שלושת הדפים האחרים אינם טוענים אותם. -->
-<link rel="stylesheet" href="assets/css/tokens.css?v=20261205120000">
-<link rel="stylesheet" href="assets/css/style.css?v=20261205120000">
-<link rel="stylesheet" href="assets/css/admin.css?v=20261205120000">
-<link rel="stylesheet" href="assets/css/ds.css?v=20261205120000">
-<link rel="stylesheet" href="assets/css/ds-admin.css?v=20261205120000">
-<link rel="stylesheet" href="assets/css/ds-case.css?v=20261205120000">
+<link rel="stylesheet" href="assets/css/tokens.css?v=20261205180000">
+<link rel="stylesheet" href="assets/css/style.css?v=20261205180000">
+<link rel="stylesheet" href="assets/css/admin.css?v=20261205180000">
+<link rel="stylesheet" href="assets/css/ds.css?v=20261205180000">
+<link rel="stylesheet" href="assets/css/ds-admin.css?v=20261205180000">
+<link rel="stylesheet" href="assets/css/ds-case.css?v=20261205180000">
 </head>
 <body class="admin">
 
@@ -626,6 +626,14 @@
             אישור, ורק אם התיק שלו עומד בתנאים. עריכה מחזירה לטיוטה.</p>
           <div id="rightsAdminBody"></div>
         </section>
+        <!-- 12.26: תבניות חוזים (server/contracts.py, admin-contracts.js) -->
+        <section class="block" aria-labelledby="h-contracts">
+          <h2 id="h-contracts">תבניות חוזים</h2>
+          <p class="item-note">הסכמי שכר טרחה, ייפויי כוח ומכתבים שנכתבו מחוץ למערכת. תבנית Word יכולה
+            לכלול שדות שהמערכת תמלא מהתיק. רק תבנית שנסרקה ואושרה משמשת לחוזה בתיק.
+            העלאה בשם קיים יוצרת גרסה חדשה, וחוזה שנחתם נשאר מקושר לגרסה שלפיה נחתם.</p>
+          <div id="contractTemplatesBody"></div>
+        </section>
         <!-- 12.26: מועדים חוקיים (server/deadlines.py, admin-benefits.js) -->
         <section class="block" aria-labelledby="h-deadlines">
           <h2 id="h-deadlines">מועדים חוקיים</h2>
@@ -1149,6 +1157,12 @@
           </form>
         </section>
 
+        <!-- 12.26: חוזים בתיק (admin-contracts.js) -->
+        <section class="block" aria-labelledby="h-case-contracts">
+          <h3 id="h-case-contracts">חוזים</h3>
+          <div id="caseContractsBody"></div>
+        </section>
+
         <!-- 12.26: החשבון המלא - שכר טרחה + חיובים נוספים - תשלומים -->
         <section class="block" aria-labelledby="h-account">
           <h3 id="h-account">חשבון הלקוח מול המשרד</h3>
@@ -1220,10 +1234,11 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="assets/js/api.js?v=20261205120000"></script>
-<script src="assets/js/viewnav.js?v=20261205120000"></script>
-<script src="assets/js/ds-dashboard.js?v=20261205120000"></script>
-<script src="assets/js/admin-benefits.js?v=20261205120000"></script>
-<script src="assets/js/admin.js?v=20261205120000"></script>
+<script src="assets/js/api.js?v=20261205180000"></script>
+<script src="assets/js/viewnav.js?v=20261205180000"></script>
+<script src="assets/js/ds-dashboard.js?v=20261205180000"></script>
+<script src="assets/js/admin-benefits.js?v=20261205180000"></script>
+<script src="assets/js/admin-contracts.js?v=20261205180000"></script>
+<script src="assets/js/admin.js?v=20261205180000"></script>
 </body>
 </html>

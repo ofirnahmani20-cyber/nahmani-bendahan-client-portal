@@ -102,11 +102,14 @@ def _known_keys():
     with cursor() as cur:
         # 23.10: גם העמודים הנקיים (worker.store_clean_pages). בלעדיהם
         # הניקוי היה מוחק אותם כ"יתומים" שעה אחרי שנוצרו.
+        # 12.26: וגם תבניות החוזים - מאותה סיבה.
         cur.execute("""select storage_key from document_files
                        union all
                        select storage_key from document_clean_pages
                        union all
-                       select storage_key from intake_items where status <> 'discarded'""")
+                       select storage_key from intake_items where status <> 'discarded'
+                       union all
+                       select storage_key from contract_templates""")
         return {r["storage_key"] for r in cur.fetchall()}
 
 
@@ -136,7 +139,9 @@ def orphan_report():
                        union all
                        select storage_key from document_clean_pages
                        union all
-                       select storage_key from intake_items where status <> 'discarded'""")
+                       select storage_key from intake_items where status <> 'discarded'
+                       union all
+                       select storage_key from contract_templates""")
         known = {r["storage_key"] for r in cur.fetchall()}
 
     rows = []

@@ -283,6 +283,32 @@
       return Api.post('/api/office/charges/' + encodeURIComponent(id) + '/cancel');
     },
     receivables: function () { return Api.get('/api/office/receivables'); },
+    contractFields: function () { return Api.get('/api/office/contract-fields'); },
+    contractTemplates: function () { return Api.get('/api/office/contract-templates'); },
+    uploadContractTemplate: function (name, kind, claimCodes, file) {
+      var form = new FormData();
+      form.append('file', file);
+      return Api.post('/api/office/contract-templates?name=' + encodeURIComponent(name) +
+                      '&kind=' + encodeURIComponent(kind) +
+                      '&claim_codes=' + encodeURIComponent(claimCodes || ''), form);
+    },
+    setContractTemplateStatus: function (id, status) {
+      return Api.post('/api/office/contract-templates/' + encodeURIComponent(id) + '/status',
+                      { status: status });
+    },
+    caseContracts: function (caseId) {
+      return Api.get('/api/office/cases/' + encodeURIComponent(caseId) + '/contracts');
+    },
+    caseContractValues: function (caseId) {
+      return Api.get('/api/office/cases/' + encodeURIComponent(caseId) + '/contract-values');
+    },
+    addCaseContract: function (caseId, templateId) {
+      return Api.post('/api/office/cases/' + encodeURIComponent(caseId) + '/contracts',
+                      { template_id: templateId });
+    },
+    setCaseContractStatus: function (id, body) {
+      return Api.post('/api/office/case-contracts/' + encodeURIComponent(id) + '/status', body);
+    },
     legalDeadlines: function () { return Api.get('/api/office/deadlines'); },
     setLegalDeadline: function (code, days, source) {
       return Api.post('/api/office/deadlines/' + encodeURIComponent(code),

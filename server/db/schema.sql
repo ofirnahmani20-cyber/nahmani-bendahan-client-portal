@@ -1300,6 +1300,62 @@ CREATE TABLE IF NOT EXISTS client_charges (
 );
 CREATE INDEX IF NOT EXISTS client_charges_case ON client_charges (case_id) WHERE cancelled_at IS NULL;
 
+
+-- -------------------------------------------------------------
+--  חוזים (server/contracts.py) - 12.26
+--  התבניות נכתבות מחוץ למערכת ומועלות כאן. גרסה חדשה היא שורה
+--  חדשה: חוזה שנחתם מצביע על הגרסה שלפיה נחתם. הקובץ מוצפן כמו
+--  כל קובץ (storage.store_encrypted), ונסרק לפני שמירה.
+-- -------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS contract_templates (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  firm_id       uuid NOT NULL REFERENCES firms(id) ON DELETE RESTRICT,
+  name          text NOT NULL CHECK (length(trim(name)) BETWEEN 2 AND 120),
+  kind          text NOT NULL CHECK (kind IN ('fee_agreement', 'power_of_attorney', 'letter', 'other')),
+  -- לאילו סוגי תביעה (claim_types.code). ריק = לכולם.
+  claim_codes   text[] NOT NULL DEFAULT '{}',
+  version       integer NOT NULL CHECK (version >= 1),
+  storage_key   text NOT NULL UNIQUE,
+  original_filename text NOT NULL,
+  mime_type     text NOT NULL CHECK (mime_type IN (
+                  'application/pdf',
+                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
+  size_bytes    integer NOT NULL,
+  checksum      text NOT NULL,
+  scan_status   text NOT NULL CHECK (scan_status IN ('pending', 'clean', 'failed')),
+  -- שדות המיזוג שנמצאו בקובץ, וסימונים שאינם ברשימת ההיתר
+  fields        text[] NOT NULL DEFAULT '{}',
+  unknown_fields text[] NOT NULL DEFAULT '{}',
+  status        text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'retired')),
+  approved_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  approved_at   timestamptz,
+  created_by_user_id  uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (firm_id, name, version),
+  CONSTRAINT approved_is_clean_and_complete CHECK (status <> 'approved' OR (
+    scan_status = 'clean' AND unknown_fields = '{}'
+    AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL))
+);
+
+-- חוזה בתיק. העותק החתום הוא מסמך רגיל בתיק (signed_document_id),
+-- ולכן עובר את אותה סריקה, הצפנה והרשאות.
+CREATE TABLE IF NOT EXISTS case_contracts (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  firm_id       uuid NOT NULL REFERENCES firms(id) ON DELETE RESTRICT,
+  case_id       uuid NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  template_id   uuid NOT NULL REFERENCES contract_templates(id) ON DELETE RESTRICT,
+  status        text NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'sent', 'signed', 'cancelled')),
+  sent_at       timestamptz,
+  signed_at     date,
+  signed_document_id uuid REFERENCES case_documents(id) ON DELETE SET NULL,
+  created_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT signed_has_date CHECK (status <> 'signed' OR signed_at IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS case_contracts_case ON case_contracts (case_id);
+
 -- -------------------------------------------------------------
 --  מועדים חוקיים (docs/10, משרד הביטחון וסוכן המיילים)
 --  מועד ערר שגוי עלול לגרום לאובדן זכות. לכן אין כאן מספרים
